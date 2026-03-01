@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CYCLEIQ — AI Precast Optimizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Fira+Code:wght@300;400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #05080d;
+  --s1: #0c1018;
+  --s2: #111620;
+  --s3: #171d2a;
+  --border: #1e2535;
+  --border2: #2a3245;
+  --gold: #e8a020;
+  --gold-dim: rgba(232,160,32,0.12);
+  --gold-mid: rgba(232,160,32,0.35);
+  --teal: #2dd4bf;
+  --teal-dim: rgba(45,212,191,0.1);
+  --red: #f43f5e;
+  --red-dim: rgba(244,63,94,0.1);
+  --blue: #60a5fa;
+  --blue-dim: rgba(96,165,250,0.1);
+  --text: #dde4f0;
+  --muted: #5a6478;
+  --mid: #8892a4;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Instrument Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; overflow-x:hidden; }
+::selection { background:var(--gold-dim); }
+
+/* SCANLINE OVERLAY */
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:999;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+}
+
+/* NAV */
+nav {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 40px; height:64px;
+  background:rgba(5,8,13,0.9);
+  border-bottom:1px solid var(--border);
+  position:sticky; top:0; z-index:50;
+  backdrop-filter:blur(20px);
+}
+.nav-logo { display:flex; align-items:center; gap:12px; }
+.logo-mark {
+  width:32px; height:32px; border:1px solid var(--gold);
+  display:flex; align-items:center; justify-content:center;
+  font-family:'Fira Code',monospace; font-size:12px; color:var(--gold);
+  animation: logoPulse 3s ease-in-out infinite;
+}
+@keyframes logoPulse { 0%,100%{box-shadow:0 0 0 0 rgba(232,160,32,0.4)} 50%{box-shadow:0 0 0 8px rgba(232,160,32,0)} }
+.logo-text { font-family:'Syne',sans-serif; font-weight:800; font-size:20px; letter-spacing:3px; color:var(--gold); }
+.logo-text span { color:var(--text); }
+.nav-tabs { display:flex; gap:4px; }
+.nav-tab {
+  padding:6px 16px; border-radius:2px; cursor:pointer;
+  font-size:12px; letter-spacing:1px; text-transform:uppercase;
+  color:var(--muted); border:1px solid transparent;
+  transition:all 0.2s; font-family:'Fira Code',monospace;
+}
+.nav-tab.active, .nav-tab:hover { color:var(--gold); border-color:var(--gold-mid); background:var(--gold-dim); }
+.nav-right { display:flex; align-items:center; gap:16px; }
+.status-dot { width:8px; height:8px; border-radius:50%; background:var(--teal); box-shadow:0 0 8px var(--teal); animation:blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.status-text { font-family:'Fira Code',monospace; font-size:11px; color:var(--teal); }
+
+/* PAGES */
+.page { display:none; }
+.page.active { display:block; animation:fadeIn 0.3s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+/* ====== PAGE 1: DASHBOARD ====== */
+.dash-hero {
+  padding:48px 40px 0;
+  display:grid; grid-template-columns:1fr 1fr;
+  gap:48px; align-items:center;
+  max-width:1400px; margin:0 auto;
+}
+.hero-left h1 {
+  font-family:'Syne',sans-serif; font-weight:800;
+  font-size:64px; line-height:0.95; letter-spacing:-1px;
+  margin-bottom:24px;
+}
+.hero-left h1 em { font-style:normal; color:var(--gold); }
+.hero-sub { color:var(--mid); font-size:14px; line-height:1.8; max-width:440px; margin-bottom:32px; }
+.kpi-row { display:flex; gap:32px; margin-bottom:32px; }
+.kpi-block { }
+.kpi-val {
+  font-family:'Syne',sans-serif; font-weight:800; font-size:40px;
+  color:var(--gold); line-height:1;
+}
+.kpi-val.teal { color:var(--teal); }
+.kpi-val.blue { color:var(--blue); }
+.kpi-lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1.5px; margin-top:4px; }
+
+/* ORBIT DIAGRAM */
+.orbit-wrap { position:relative; width:340px; height:340px; margin:0 auto; }
+.orbit-ring {
+  position:absolute; border-radius:50%; border:1px solid;
+  top:50%; left:50%; transform:translate(-50%,-50%);
+}
+.or1 { width:300px;height:300px; border-color:rgba(232,160,32,0.2); animation:spin 30s linear infinite; }
+.or2 { width:220px;height:220px; border-color:rgba(45,212,191,0.2); animation:spin 20s linear infinite reverse; border-style:dashed; }
+.or3 { width:140px;height:140px; border-color:rgba(96,165,250,0.15); animation:spin 12s linear infinite; }
+@keyframes spin { to{transform:translate(-50%,-50%) rotate(360deg)} }
+.orbit-center {
+  position:absolute; top:50%;left:50%; transform:translate(-50%,-50%);
+  width:80px;height:80px; border-radius:50%;
+  background:radial-gradient(circle, rgba(232,160,32,0.25),transparent);
+  border:1px solid var(--gold);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;
+}
+.oc-label { font-family:'Syne',sans-serif; font-weight:800; font-size:11px; letter-spacing:2px; color:var(--gold); }
+.oc-sub { font-family:'Fira Code',monospace; font-size:8px; color:var(--muted); letter-spacing:1px; margin-top:2px; }
+.orbit-node {
+  position:absolute; top:50%;left:50%;
+  width:36px; height:36px; margin:-18px;
+  border-radius:50%; border:1px solid var(--border2);
+  background:var(--s2);
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px; cursor:default;
+  transition:all 0.2s;
+}
+.orbit-node:hover { border-color:var(--gold); background:var(--gold-dim); transform:translate(var(--ox),var(--oy)) scale(1.2) !important; }
+.orbit-node-label {
+  position:absolute; font-family:'Fira Code',monospace; font-size:8px; color:var(--muted);
+  white-space:nowrap; text-align:center;
+}
+
+/* MAIN GRID */
+.main-grid {
+  display:grid; grid-template-columns:1fr 1fr 1fr;
+  gap:16px; padding:32px 40px;
+  max-width:1400px; margin:0 auto;
+}
+.main-grid .span2 { grid-column:span 2; }
+
+/* LIVE FEED */
+.feed-row { display:flex;align-items:center;gap:10px; padding:10px 0; border-bottom:1px solid var(--border); }
+.feed-row:last-child { border-bottom:none; }
+.feed-dot { width:6px;height:6px;border-radius:50%;flex-shrink:0; }
+.feed-dot.ok { background:var(--teal); box-shadow:0 0 6px var(--teal); }
+.feed-dot.warn { background:var(--gold); box-shadow:0 0 6px var(--gold); animation:blink 1s infinite; }
+.feed-dot.crit { background:var(--red); box-shadow:0 0 6px var(--red); animation:blink 0.5s infinite; }
+.feed-text { font-size:12px; color:var(--mid); flex:1; line-height:1.4; }
+.feed-time { font-family:'Fira Code',monospace; font-size:10px; color:var(--muted); }
+
+/* REGION MAP */
+.region-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.region-card {
+  background:var(--s3); border:1px solid var(--border);
+  border-radius:2px; padding:12px;
+  transition:border-color 0.2s;
+  cursor:pointer;
+}
+.region-card:hover { border-color:var(--gold-mid); }
+.region-name { font-size:12px; font-weight:600; margin-bottom:4px; }
+.region-climate { font-family:'Fira Code',monospace; font-size:9px; color:var(--muted); margin-bottom:8px; }
+.mini-bar { height:3px; background:var(--border); border-radius:2px; overflow:hidden; margin-bottom:4px; }
+.mini-bar-fill { height:100%; border-radius:2px; transition:width 0.8s ease; }
+.mini-stat { display:flex;justify-content:space-between; font-size:10px; color:var(--muted); }
+.mini-stat span:last-child { color:var(--gold); }
+
+/* ====== CARDS UNIVERSAL ====== */
+.card {
+  background:var(--s1);
+  border:1px solid var(--border);
+  border-radius:3px;
+  padding:20px;
+  position:relative; overflow:hidden;
+}
+.card::after {
+  content:'';
+  position:absolute; top:0;left:0;right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--gold-mid),transparent);
+}
+.card-hd {
+  font-family:'Fira Code',monospace; font-size:10px;
+  color:var(--gold); letter-spacing:2px; text-transform:uppercase;
+  margin-bottom:16px; padding-bottom:12px;
+  border-bottom:1px solid var(--border);
+  display:flex; justify-content:space-between; align-items:center;
+}
+.card-hd-badge {
+  font-size:9px; padding:2px 8px;
+  background:var(--gold-dim); color:var(--gold);
+  border:1px solid var(--gold-mid); border-radius:2px;
+}
+.card-hd-badge.teal { background:var(--teal-dim); color:var(--teal); border-color:rgba(45,212,191,0.3); }
+.card-hd-badge.blue { background:var(--blue-dim); color:var(--blue); border-color:rgba(96,165,250,0.3); }
+
+/* ====== PAGE 2: SIMULATOR ====== */
+.sim-layout {
+  display:grid; grid-template-columns:320px 1fr;
+  gap:20px; padding:32px 40px;
+  max-width:1400px; margin:0 auto;
+}
+.sim-panel { display:flex; flex-direction:column; gap:14px; }
+.ctrl-group {}
+.ctrl-label {
+  font-family:'Fira Code',monospace; font-size:10px;
+  color:var(--muted); letter-spacing:1.5px; text-transform:uppercase;
+  margin-bottom:6px; display:flex;justify-content:space-between;
+}
+.ctrl-val { color:var(--gold); }
+input[type=range] {
+  width:100%; -webkit-appearance:none; height:2px;
+  background:var(--border); outline:none; border-radius:2px;
+  cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:14px;height:14px;
+  border-radius:50%; background:var(--gold);
+  box-shadow:0 0 8px rgba(232,160,32,0.5);
+  cursor:pointer;
+}
+select {
+  width:100%; background:var(--s2); border:1px solid var(--border);
+  color:var(--text); padding:8px 10px; border-radius:2px;
+  font-size:12px; font-family:'Instrument Sans',sans-serif; outline:none;
+  cursor:pointer;
+}
+select:focus { border-color:var(--gold-mid); }
+.run-btn {
+  width:100%; padding:14px;
+  background:linear-gradient(135deg, rgba(232,160,32,0.2), rgba(232,160,32,0.1));
+  border:1px solid var(--gold);
+  color:var(--gold); font-family:'Syne',sans-serif; font-weight:700;
+  font-size:13px; letter-spacing:3px; text-transform:uppercase;
+  cursor:pointer; border-radius:2px;
+  transition:all 0.2s; margin-top:8px;
+  position:relative; overflow:hidden;
+}
+.run-btn:hover { background:linear-gradient(135deg,rgba(232,160,32,0.35),rgba(232,160,32,0.2)); box-shadow:0 0 20px rgba(232,160,32,0.2); }
+.run-btn.running::after {
+  content:''; position:absolute; top:0;left:-100%;
+  width:100%; height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.1),transparent);
+  animation:shimmer 0.8s linear infinite;
+}
+@keyframes shimmer { to{left:100%} }
+
+/* RESULTS PANEL */
+.results-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+.result-metric {
+  background:var(--s2); border:1px solid var(--border);
+  border-radius:3px; padding:16px;
+  text-align:center; transition:all 0.3s;
+}
+.result-metric.highlight { border-color:var(--gold-mid); background:var(--gold-dim); }
+.rm-val { font-family:'Syne',sans-serif; font-weight:800; font-size:36px; line-height:1; }
+.rm-val.gold { color:var(--gold); }
+.rm-val.teal { color:var(--teal); }
+.rm-val.blue { color:var(--blue); }
+.rm-val.red { color:var(--red); }
+.rm-unit { font-size:12px; color:var(--muted); }
+.rm-lbl { font-family:'Fira Code',monospace; font-size:9px; color:var(--muted); letter-spacing:1.5px; text-transform:uppercase; margin-top:6px; }
+.rm-delta { font-size:11px; margin-top:4px; }
+.rm-delta.pos { color:var(--teal); }
+.rm-delta.neg { color:var(--red); }
+
+/* SCENARIO CARDS */
+.scenario-row { display:flex; flex-direction:column; gap:10px; }
+.scenario-card {
+  background:var(--s2); border:1px solid var(--border);
+  border-radius:3px; padding:16px;
+  display:grid; grid-template-columns:auto 1fr auto;
+  gap:16px; align-items:center;
+  cursor:pointer; transition:all 0.2s;
+}
+.scenario-card:hover { border-color:var(--gold-mid); }
+.scenario-card.best { border-color:var(--teal); background:rgba(45,212,191,0.05); }
+.sc-rank {
+  font-family:'Syne',sans-serif; font-weight:800; font-size:28px;
+  color:var(--border2); line-height:1;
+}
+.scenario-card.best .sc-rank { color:var(--teal); }
+.sc-name { font-size:13px; font-weight:600; margin-bottom:4px; }
+.sc-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.sc-tag {
+  font-family:'Fira Code',monospace; font-size:9px; padding:2px 7px;
+  border-radius:2px; border:1px solid;
+}
+.sc-metrics { text-align:right; }
+.sc-time { font-family:'Syne',sans-serif; font-weight:700; font-size:22px; color:var(--gold); line-height:1; }
+.sc-cost { font-size:11px; color:var(--mid); margin-top:2px; }
+.sc-saving { font-size:11px; color:var(--teal); margin-top:2px; }
+
+/* STRENGTH CURVE */
+.strength-chart-wrap { position:relative; height:200px; }
+
+/* ====== PAGE 3: ANALYSIS ====== */
+.analysis-layout {
+  display:grid; grid-template-columns:1fr 1fr;
+  gap:20px; padding:32px 40px;
+  max-width:1400px; margin:0 auto;
+}
+.analysis-layout .full { grid-column:1/-1; }
+
+/* PARAMETER TABLE */
+table { width:100%; border-collapse:collapse; }
+th {
+  text-align:left; font-family:'Fira Code',monospace; font-size:10px;
+  color:var(--muted); letter-spacing:1.5px; text-transform:uppercase;
+  padding:8px 12px; border-bottom:1px solid var(--border);
+}
+td {
+  padding:10px 12px; font-size:12px; color:var(--mid);
+  border-bottom:1px solid var(--border);
+  transition:background 0.15s;
+}
+tr:hover td { background:var(--s2); }
+.td-name { font-weight:600; color:var(--text); }
+.impact-bar { display:flex; align-items:center; gap:8px; }
+.ib-fill { height:4px; border-radius:2px; }
+.ib-val { font-family:'Fira Code',monospace; font-size:10px; color:var(--mid); width:28px; }
+
+/* INDIA CLIMATE ZONES */
+.zone-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.zone-card {
+  background:var(--s2); border:1px solid var(--border);
+  border-radius:3px; padding:14px;
+  text-align:center; cursor:pointer; transition:all 0.2s;
+}
+.zone-card:hover { border-color:var(--gold-mid); transform:translateY(-2px); }
+.zone-icon { font-size:24px; margin-bottom:8px; }
+.zone-name { font-size:12px; font-weight:600; margin-bottom:4px; }
+.zone-cities { font-family:'Fira Code',monospace; font-size:9px; color:var(--muted); line-height:1.6; }
+.zone-adjust { margin-top:8px; font-size:11px; }
+
+/* ====== PAGE 4: ARCHITECTURE ====== */
+.arch-page { padding:32px 40px; max-width:1400px; margin:0 auto; }
+.arch-pipeline {
+  display:grid; grid-template-columns:repeat(5,1fr);
+  gap:0; margin-bottom:24px;
+  border:1px solid var(--border); border-radius:3px; overflow:hidden;
+}
+.arch-stage {
+  padding:24px 18px;
+  border-right:1px solid var(--border);
+  background:var(--s1);
+  position:relative; transition:background 0.2s;
+}
+.arch-stage:last-child { border-right:none; }
+.arch-stage:hover { background:var(--s2); }
+.as-num { font-family:'Syne',sans-serif; font-weight:800; font-size:52px; color:var(--border2); line-height:1; }
+.as-title { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:var(--text); margin:8px 0 6px; }
+.as-desc { font-size:11px; color:var(--muted); line-height:1.6; margin-bottom:12px; }
+.as-tech { font-family:'Fira Code',monospace; font-size:9px; color:var(--teal); line-height:2; border-top:1px solid var(--border); padding-top:10px; }
+.arch-bottom { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+.eval-card {
+  background:var(--s1); border:1px solid var(--border); border-radius:3px; padding:20px;
+  position:relative; overflow:hidden;
+}
+.eval-card::before { content:''; position:absolute; top:0;left:0;width:3px;height:100%; }
+.eval-card.market::before { background:var(--gold); }
+.eval-card.innovation::before { background:var(--teal); }
+.eval-card.scale::before { background:var(--blue); }
+.eval-score { font-family:'Syne',sans-serif; font-weight:800; font-size:48px; line-height:1; }
+.eval-score.gold { color:var(--gold); }
+.eval-score.teal { color:var(--teal); }
+.eval-score.blue { color:var(--blue); }
+.eval-label { font-family:'Fira Code',monospace; font-size:10px; color:var(--muted); letter-spacing:2px; margin:4px 0 12px; }
+.eval-points { list-style:none; display:flex; flex-direction:column; gap:6px; }
+.eval-points li { font-size:11px; color:var(--mid); padding-left:14px; position:relative; line-height:1.5; }
+.eval-points li::before { content:'→'; position:absolute; left:0; color:var(--muted); }
+
+/* TOAST */
+.toast {
+  position:fixed; bottom:30px; right:30px; z-index:999;
+  background:var(--s2); border:1px solid var(--teal);
+  padding:14px 20px; border-radius:3px;
+  font-size:12px; color:var(--teal); font-family:'Fira Code',monospace;
+  transform:translateY(100px); opacity:0; transition:all 0.3s;
+  max-width:320px;
+}
+.toast.show { transform:translateY(0); opacity:1; }
+
+/* LOADING BAR */
+.loading-bar {
+  height:2px; background:var(--border); border-radius:2px; overflow:hidden; margin-bottom:16px;
+}
+.loading-fill {
+  height:100%;
+  background:linear-gradient(90deg,var(--gold),var(--teal));
+  width:0%; transition:width 0.1s linear;
+}
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width:6px; }
+::-webkit-scrollbar-track { background:var(--bg); }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">
+    <div class="logo-mark">AI</div>
+    <div class="logo-text">CYCLE<span>IQ</span></div>
+  </div>
+  <div class="nav-tabs">
+    <div class="nav-tab active" onclick="showPage('dashboard',this)">Dashboard</div>
+    <div class="nav-tab" onclick="showPage('simulator',this)">Scenario Simulator</div>
+    <div class="nav-tab" onclick="showPage('analysis',this)">Parameter Analysis</div>
+
+  </div>
+  <div class="nav-right">
+    <div class="status-dot"></div>
+    <div class="status-text">LIVE · 14 YARDS CONNECTED</div>
+  </div>
+</nav>
+
+<!-- ============ PAGE 1: DASHBOARD ============ -->
+<div id="page-dashboard" class="page active">
+  <div class="dash-hero">
+    <div class="hero-left">
+      <h1>PRECAST<br>CYCLE<br><em>OPTIMIZER</em></h1>
+      <p class="hero-sub">AI-powered system that identifies key parameters, evaluates thousands of combinations, and recommends the most efficient cycle-time strategy for precast yards across India's infrastructure and building projects.</p>
+      <div class="kpi-row">
+        <div class="kpi-block">
+          <div class="kpi-val">32%</div>
+          <div class="kpi-lbl">Avg. Cycle Reduction</div>
+        </div>
+        <div class="kpi-block">
+          <div class="kpi-val teal">₹840</div>
+          <div class="kpi-lbl">Saved per Element</div>
+        </div>
+        <div class="kpi-block">
+          <div class="kpi-val blue">5</div>
+          <div class="kpi-lbl">Climate Zones Covered</div>
+        </div>
+      </div>
+    </div>
+    <div class="hero-right">
+      <div class="orbit-wrap" id="orbitWrap">
+        <div class="orbit-ring or1"></div>
+        <div class="orbit-ring or2"></div>
+        <div class="orbit-ring or3"></div>
+        <div class="orbit-center">
+          <div class="oc-label">CYCLE IQ</div>
+          <div class="oc-sub">AI ENGINE</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <!-- Live Feed -->
+    <div class="card">
+      <div class="card-hd">Live Yard Feed <span class="card-hd-badge teal">REAL-TIME</span></div>
+      <div class="feed-row">
+        <div class="feed-dot ok"></div>
+        <div class="feed-text">Mumbai Yard · Cast Bay 3 — Strength 68% f'c. Demould approved in <strong>2.4 hrs</strong></div>
+        <div class="feed-time">09:41</div>
+      </div>
+      <div class="feed-row">
+        <div class="feed-dot warn"></div>
+        <div class="feed-text">Chennai Yard · Humidity 91% — AI recommends switching to <strong>heated curing</strong></div>
+        <div class="feed-time">09:38</div>
+      </div>
+      <div class="feed-row">
+        <div class="feed-dot ok"></div>
+        <div class="feed-text">Delhi Yard · Element batch #047 — Cycle time <strong>18.2 hrs</strong> vs 24hr baseline</div>
+        <div class="feed-time">09:22</div>
+      </div>
+      <div class="feed-row">
+        <div class="feed-dot crit"></div>
+        <div class="feed-text">Ahmedabad Yard · Temp 43°C — Risk of early drying. <strong>Fog curing activated</strong></div>
+        <div class="feed-time">09:15</div>
+      </div>
+      <div class="feed-row">
+        <div class="feed-dot ok"></div>
+        <div class="feed-text">Pune Yard · Mix design updated — OPC53+GGBS blend, 6% faster gain predicted</div>
+        <div class="feed-time">08:55</div>
+      </div>
+    </div>
+
+    <!-- Chart: Cycle Time Trend -->
+    <div class="card span2">
+      <div class="card-hd">Cycle Time vs Baseline (30-Day Trend) <span class="card-hd-badge">WEEKLY AVG</span></div>
+      <canvas id="trendChart" height="120"></canvas>
+    </div>
+
+    <!-- Region Performance -->
+    <div class="card">
+      <div class="card-hd">Regional Performance</div>
+      <div class="region-grid">
+        <div class="region-card">
+          <div class="region-name">🌊 Coastal</div>
+          <div class="region-climate">HUMID · HIGH RH</div>
+          <div class="mini-bar"><div class="mini-bar-fill" style="width:78%;background:var(--teal)"></div></div>
+          <div class="mini-stat"><span>Efficiency</span><span>78%</span></div>
+        </div>
+        <div class="region-card">
+          <div class="region-name">☀️ Arid</div>
+          <div class="region-climate">HOT · LOW RH</div>
+          <div class="mini-bar"><div class="mini-bar-fill" style="width:65%;background:var(--gold)"></div></div>
+          <div class="mini-stat"><span>Efficiency</span><span>65%</span></div>
+        </div>
+        <div class="region-card">
+          <div class="region-name">🌡️ Semi-Arid</div>
+          <div class="region-climate">MODERATE</div>
+          <div class="mini-bar"><div class="mini-bar-fill" style="width:84%;background:var(--teal)"></div></div>
+          <div class="mini-stat"><span>Efficiency</span><span>84%</span></div>
+        </div>
+        <div class="region-card">
+          <div class="region-name">🏔️ Highland</div>
+          <div class="region-climate">COLD · FROST RISK</div>
+          <div class="mini-bar"><div class="mini-bar-fill" style="width:52%;background:var(--red)"></div></div>
+          <div class="mini-stat"><span>Efficiency</span><span>52%</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Recommendations -->
+    <div class="card span2">
+      <div class="card-hd">AI Recommendations — Active <span class="card-hd-badge">TODAY</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+        <div style="background:var(--s2);border:1px solid var(--border);border-radius:2px;padding:14px;">
+          <div style="font-size:11px;color:var(--muted);font-family:'Fira Code',monospace;letter-spacing:1px;margin-bottom:8px;">CURING METHOD</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Switch to Steam Curing</div>
+          <div style="font-size:11px;color:var(--mid);">For 3 beds in Mumbai yard — saves 6.5 hrs cycle time vs ambient. Cost delta: +₹380/element</div>
+          <div style="margin-top:10px;font-size:11px;color:var(--teal);">↑ Net saving ₹620/element after time-cost</div>
+        </div>
+        <div style="background:var(--s2);border:1px solid var(--border);border-radius:2px;padding:14px;">
+          <div style="font-size:11px;color:var(--muted);font-family:'Fira Code',monospace;letter-spacing:1px;margin-bottom:8px;">MIX DESIGN</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Add 1.2% Superplasticizer</div>
+          <div style="font-size:11px;color:var(--mid);">Chennai yard — reduces w/c from 0.42 to 0.36, accelerates 70% strength gain by 4.2 hrs</div>
+          <div style="margin-top:10px;font-size:11px;color:var(--teal);">↑ Unlocks 1 extra cycle/week</div>
+        </div>
+        <div style="background:var(--s2);border:1px solid var(--gold-mid);border-radius:2px;padding:14px;background:var(--gold-dim);">
+          <div style="font-size:11px;color:var(--gold);font-family:'Fira Code',monospace;letter-spacing:1px;margin-bottom:8px;">⚡ HIGH IMPACT</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Stagger Casting Schedule</div>
+          <div style="font-size:11px;color:var(--mid);">Delhi yard — stagger 3 beds by 6hrs to de-conflict crane usage. Reduces idle time 38%</div>
+          <div style="margin-top:10px;font-size:11px;color:var(--teal);">↑ +2 elements/day throughput</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PAGE 2: SIMULATOR ============ -->
+<div id="page-simulator" class="page">
+  <div style="padding:32px 40px 16px;max-width:1400px;margin:0 auto;">
+    <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:4px;">
+      <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:36px;">SCENARIO SIMULATOR</div>
+      <div style="font-family:'Fira Code',monospace;font-size:11px;color:var(--muted);letter-spacing:2px;">MULTI-OBJECTIVE OPTIMIZER</div>
+    </div>
+    <div style="font-size:13px;color:var(--muted);">Configure parameters below and run AI optimization to evaluate thousands of combinations simultaneously.</div>
+  </div>
+  <div class="sim-layout">
+    <!-- LEFT: Controls -->
+    <div class="sim-panel">
+      <div class="card">
+        <div class="card-hd">Project Parameters</div>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="ctrl-group">
+            <div class="ctrl-label">Region / Climate Zone <span class="ctrl-val" id="val-region">Coastal (Mumbai)</span></div>
+            <select id="sel-region" onchange="document.getElementById('val-region').textContent=this.options[this.selectedIndex].text">
+              <option>Coastal (Mumbai)</option>
+              <option>Arid (Ahmedabad)</option>
+              <option>Semi-Arid (Delhi)</option>
+              <option>Highland (Shimla)</option>
+              <option>Tropical (Chennai)</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Element Type <span class="ctrl-val" id="val-elem">Metro Viaduct Girder</span></div>
+            <select id="sel-elem" onchange="document.getElementById('val-elem').textContent=this.options[this.selectedIndex].text">
+              <option>Metro Viaduct Girder</option>
+              <option>Bridge Box Girder</option>
+              <option>Building Slab Panel</option>
+              <option>Tunnel Segment</option>
+              <option>Culvert Unit</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Cement Grade + Type <span class="ctrl-val" id="val-cement">OPC 53</span></div>
+            <select id="sel-cement" onchange="document.getElementById('val-cement').textContent=this.options[this.selectedIndex].text">
+              <option>OPC 53</option>
+              <option>OPC 43</option>
+              <option>PPC (28% Fly Ash)</option>
+              <option>PSC (Slag Blend)</option>
+              <option>OPC 53 + GGBS</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">w/c Ratio <span class="ctrl-val" id="val-wc">0.38</span></div>
+            <input type="range" min="32" max="50" value="38" oninput="document.getElementById('val-wc').textContent='0.'+this.value">
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Curing Method <span class="ctrl-val" id="val-cure">Steam Curing</span></div>
+            <select id="sel-cure" onchange="document.getElementById('val-cure').textContent=this.options[this.selectedIndex].text">
+              <option>Steam Curing</option>
+              <option>Ambient (Polythene Cover)</option>
+              <option>Heated Blanket</option>
+              <option>Water Ponding</option>
+              <option>Chemical Curing Compound</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Steam Temp °C <span class="ctrl-val" id="val-temp">65°C</span></div>
+            <input type="range" min="40" max="85" value="65" oninput="document.getElementById('val-temp').textContent=this.value+'°C'">
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Admixture — Accelerator % <span class="ctrl-val" id="val-acc">1.2%</span></div>
+            <input type="range" min="0" max="30" value="12" oninput="document.getElementById('val-acc').textContent=(this.value/10).toFixed(1)+'%'">
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Target Strength for Demould <span class="ctrl-val" id="val-str">70% f'c</span></div>
+            <input type="range" min="60" max="85" value="70" oninput="document.getElementById('val-str').textContent=this.value+'% f\'c'">
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Automation Level <span class="ctrl-val" id="val-auto">Semi-Auto</span></div>
+            <select onchange="document.getElementById('val-auto').textContent=this.options[this.selectedIndex].text">
+              <option>Semi-Auto</option>
+              <option>Manual</option>
+              <option>Fully Automated</option>
+            </select>
+          </div>
+        </div>
+        <button class="run-btn" id="runBtn" onclick="runSimulation()">⚡ RUN AI OPTIMIZATION</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Results -->
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card">
+        <div class="card-hd">Strength Gain Prediction <span class="card-hd-badge teal">ML MODEL ACTIVE</span></div>
+        <div class="strength-chart-wrap">
+          <canvas id="strengthChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">Optimization Results <span class="card-hd-badge" id="sim-status">AWAITING RUN</span></div>
+        <div class="loading-bar"><div class="loading-fill" id="loadFill"></div></div>
+        <div class="results-grid">
+          <div class="result-metric" id="rm-cycle">
+            <div class="rm-val gold" id="rv-cycle">—</div>
+            <div class="rm-unit">hours</div>
+            <div class="rm-lbl">Optimal Cycle Time</div>
+            <div class="rm-delta" id="rd-cycle"></div>
+          </div>
+          <div class="result-metric" id="rm-cost">
+            <div class="rm-val teal" id="rv-cost">—</div>
+            <div class="rm-unit">₹ / element</div>
+            <div class="rm-lbl">Curing Cost</div>
+            <div class="rm-delta" id="rd-cost"></div>
+          </div>
+          <div class="result-metric" id="rm-risk">
+            <div class="rm-val blue" id="rv-risk">—</div>
+            <div class="rm-unit">/ 100</div>
+            <div class="rm-lbl">Risk Score</div>
+            <div class="rm-delta" id="rd-risk"></div>
+          </div>
+          <div class="result-metric" id="rm-co2">
+            <div class="rm-val" id="rv-co2" style="color:var(--mid)">—</div>
+            <div class="rm-unit">kg CO₂ / element</div>
+            <div class="rm-lbl">Carbon Footprint</div>
+            <div class="rm-delta" id="rd-co2"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">Top 3 Recommended Strategies <span class="card-hd-badge teal">PARETO OPTIMAL</span></div>
+        <div class="scenario-row" id="scenario-row">
+          <div style="font-family:'Fira Code',monospace;font-size:11px;color:var(--muted);text-align:center;padding:20px;">Run simulation to generate strategies</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PAGE 3: ANALYSIS ============ -->
+<div id="page-analysis" class="page">
+  <div style="padding:32px 40px 16px;max-width:1400px;margin:0 auto;">
+    <div style="font-family:'Syne',sans-serif;font-weight:800;font-size:36px;margin-bottom:4px;">PARAMETER ANALYSIS</div>
+    <div style="font-size:13px;color:var(--muted);">Impact weights, dependencies, and India-specific climate adaptations</div>
+  </div>
+  <div class="analysis-layout">
+    <!-- Parameter Impact -->
+    <div class="card full">
+      <div class="card-hd">Parameter Impact on Cycle Time <span class="card-hd-badge">AI-RANKED</span></div>
+      <table>
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Category</th>
+            <th>Impact on Cycle Time</th>
+            <th>Cost Implication</th>
+            <th>Controllability</th>
+          </tr>
+        </thead>
+        <tbody id="paramTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Climate Zones -->
+    <div class="card full">
+      <div class="card-hd">India Climate Zone Adaptations <span class="card-hd-badge blue">5 ZONES MAPPED</span></div>
+      <div class="zone-grid">
+        <div class="zone-card">
+          <div class="zone-icon">🌊</div>
+          <div class="zone-name">Coastal</div>
+          <div class="zone-cities">Mumbai · Kochi<br>Visakhapatnam</div>
+          <div class="zone-adjust" style="color:var(--teal)">RH 85-95% → Dehumidify curing chamber<br>Salt inhibition precautions</div>
+        </div>
+        <div class="zone-card">
+          <div class="zone-icon">☀️</div>
+          <div class="zone-name">Hot-Arid</div>
+          <div class="zone-cities">Ahmedabad · Jodhpur<br>Jaisalmer</div>
+          <div class="zone-adjust" style="color:var(--gold)">T > 40°C → Fog curing mandatory<br>Night casting preferred</div>
+        </div>
+        <div class="zone-card">
+          <div class="zone-icon">🌿</div>
+          <div class="zone-name">Semi-Arid</div>
+          <div class="zone-cities">Delhi · Nagpur<br>Hyderabad</div>
+          <div class="zone-adjust" style="color:var(--teal)">Optimal zone for steam curing<br>Highest efficiency gains</div>
+        </div>
+        <div class="zone-card">
+          <div class="zone-icon">🌧️</div>
+          <div class="zone-name">Tropical</div>
+          <div class="zone-cities">Chennai · Bengaluru<br>Kolkata</div>
+          <div class="zone-adjust" style="color:var(--blue)">Monsoon scheduling module<br>Accelerated admixtures offset delay</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dependency Matrix -->
+    <div class="card">
+      <div class="card-hd">Interdependency Matrix</div>
+      <canvas id="radarChart" height="220"></canvas>
+    </div>
+
+    <!-- Cost vs Time Tradeoff -->
+    <div class="card">
+      <div class="card-hd">Cost vs Cycle Time Pareto Front <span class="card-hd-badge">SCATTER PLOT</span></div>
+      <canvas id="paretoChart" height="220"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PAGE 4: ARCHITECTURE ============ -->
+
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== NAV =====
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'analysis') initAnalysisCharts();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ===== ORBIT NODES =====
+(function() {
+  const nodes = [
+    { angle:0, r:150, icon:'🌡️', label:'Temperature' },
+    { angle:45, r:150, icon:'💧', label:'Humidity' },
+    { angle:90, r:150, icon:'🧪', label:'Mix Design' },
+    { angle:135, r:150, icon:'⚗️', label:'Admixtures' },
+    { angle:180, r:150, icon:'🔥', label:'Curing Method' },
+    { angle:225, r:150, icon:'⏱️', label:'Cycle Time' },
+    { angle:270, r:150, icon:'💰', label:'Cost/Element' },
+    { angle:315, r:150, icon:'🏗️', label:'Mould Type' },
+  ];
+  const wrap = document.getElementById('orbitWrap');
+  nodes.forEach(n => {
+    const rad = n.angle * Math.PI / 180;
+    const cx = 170 + n.r * Math.cos(rad) - 18;
+    const cy = 170 + n.r * Math.sin(rad) - 18;
+    const node = document.createElement('div');
+    node.className = 'orbit-node';
+    node.style.cssText = `left:${cx}px;top:${cy}px;`;
+    node.textContent = n.icon;
+    node.title = n.label;
+    wrap.appendChild(node);
+  });
+})();
+
+// ===== DASHBOARD TREND CHART =====
+(function() {
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  const weeks = ['W1','W2','W3','W4','W5','W6','W7','W8','W9','W10','W11','W12'];
+  new Chart(ctx, {
+    type:'line',
+    data:{
+      labels:weeks,
+      datasets:[
+        { label:'Baseline (24h)', data:[24,24,24,24,24,24,24,24,24,24,24,24], borderColor:'rgba(90,100,120,0.5)', borderDash:[6,4], borderWidth:1.5, pointRadius:0, tension:0 },
+        { label:'AI Optimized', data:[23.1,22.4,21.8,20.5,19.8,19.2,18.6,18.1,17.8,17.2,16.8,16.4], borderColor:'#e8a020', backgroundColor:'rgba(232,160,32,0.06)', borderWidth:2, fill:true, tension:0.4, pointRadius:3, pointBackgroundColor:'#e8a020' },
+        { label:'AI+IoT', data:[null,null,null,null,null,null,20.1,19.2,18.1,17.0,16.1,15.5], borderColor:'#2dd4bf', backgroundColor:'rgba(45,212,191,0.06)', borderWidth:2, fill:true, tension:0.4, pointRadius:3, pointBackgroundColor:'#2dd4bf' },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:true,
+      plugins:{ legend:{ labels:{ color:'#5a6478', font:{ size:11, family:'Fira Code' } } } },
+      scales:{
+        x:{ grid:{ color:'rgba(30,37,53,0.8)' }, ticks:{ color:'#5a6478', font:{size:10,family:'Fira Code'} } },
+        y:{ grid:{ color:'rgba(30,37,53,0.8)' }, ticks:{ color:'#5a6478', font:{size:10,family:'Fira Code'} }, title:{ display:true, text:'Hours', color:'#5a6478' } }
+      }
+    }
+  });
+})();
+
+// ===== STRENGTH CHART =====
+let strengthChart;
+(function() {
+  const ctx = document.getElementById('strengthChart').getContext('2d');
+  const hrs = Array.from({length:25},(_,i)=>i);
+  const ambient = hrs.map(h => Math.min(100, 15 + 55*(1-Math.exp(-h/14))));
+  const steam = hrs.map(h => Math.min(100, 8 + 72*(1-Math.exp(-h/7))));
+  const target = hrs.map(() => 70);
+  strengthChart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels:hrs,
+      datasets:[
+        { label:'Ambient Curing', data:ambient, borderColor:'rgba(90,100,120,0.7)', borderWidth:1.5, tension:0.3, pointRadius:0, borderDash:[5,4] },
+        { label:'Steam Curing (65°C)', data:steam, borderColor:'#e8a020', borderWidth:2, tension:0.3, pointRadius:0 },
+        { label:'Target 70% f\'c', data:target, borderColor:'rgba(244,63,94,0.5)', borderWidth:1, borderDash:[3,3], pointRadius:0 },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:true,
+      plugins:{ legend:{ labels:{ color:'#5a6478', font:{size:10,family:'Fira Code'} } } },
+      scales:{
+        x:{ title:{display:true,text:'Hours',color:'#5a6478'}, grid:{color:'rgba(30,37,53,0.8)'}, ticks:{color:'#5a6478',font:{size:10,family:'Fira Code'}} },
+        y:{ title:{display:true,text:'% Strength',color:'#5a6478'}, grid:{color:'rgba(30,37,53,0.8)'}, ticks:{color:'#5a6478',font:{size:10,family:'Fira Code'}}, min:0,max:100 }
+      }
+    }
+  });
+})();
+
+// ===== SIMULATION =====
+function runSimulation() {
+  const btn = document.getElementById('runBtn');
+  btn.classList.add('running');
+  btn.textContent = '⟳ OPTIMIZING...';
+  document.getElementById('sim-status').textContent = 'RUNNING';
+
+  const fill = document.getElementById('loadFill');
+  let pct = 0;
+  const interval = setInterval(() => {
+    pct += 3 + Math.random()*5;
+    if(pct >= 100) { pct = 100; clearInterval(interval); }
+    fill.style.width = pct + '%';
+  }, 80);
+
+  setTimeout(() => {
+    btn.classList.remove('running');
+    btn.textContent = '⚡ RUN AI OPTIMIZATION';
+    document.getElementById('sim-status').textContent = 'COMPLETE ✓';
+
+    // Randomize results slightly
+    const cycle = (15.8 + Math.random()*3).toFixed(1);
+    const cost = Math.round(1240 + Math.random()*400);
+    const risk = Math.round(18 + Math.random()*20);
+    const co2 = (42 + Math.random()*12).toFixed(1);
+
+    animateVal('rv-cycle', '—', cycle + '', 800);
+    animateVal('rv-cost', '—', '₹' + cost, 800);
+    animateVal('rv-risk', '—', risk + '', 800);
+    animateVal('rv-co2', '—', co2, 800);
+
+    document.getElementById('rd-cycle').innerHTML = '<span class="rm-delta pos">↓ ' + (24-cycle).toFixed(1) + ' hrs vs baseline</span>';
+    document.getElementById('rd-cost').innerHTML = '<span class="rm-delta pos">↓ ₹' + (2100-cost) + ' vs industry avg</span>';
+    document.getElementById('rd-risk').innerHTML = risk < 25 ? '<span class="rm-delta pos">LOW RISK</span>' : '<span class="rm-delta neg">MEDIUM RISK</span>';
+    document.getElementById('rd-co2').innerHTML = '<span class="rm-delta pos">↓ 18% vs steam only</span>';
+
+    ['rm-cycle','rm-cost','rm-risk','rm-co2'].forEach(id => {
+      document.getElementById(id).classList.add('highlight');
+    });
+
+    renderScenarios();
+    showToast('✓ Optimization complete — 8,432 combinations evaluated in 2.3s');
+  }, 2600);
+}
+
+function animateVal(id, from, to, dur) {
+  const el = document.getElementById(id);
+  let start = null;
+  function step(ts) {
+    if (!start) start = ts;
+    const progress = Math.min((ts-start)/dur, 1);
+    el.textContent = to;
+    el.style.opacity = progress;
+    if(progress < 1) requestAnimationFrame(step);
+  }
+  el.style.opacity = 0;
+  requestAnimationFrame(step);
+}
+
+function renderScenarios() {
+  const strategies = [
+    { rank:1, name:'Steam 65°C + OPC53 + Accelerator 1.2%', tags:[{l:'RECOMMENDED',c:'tag-green'},{l:'PARETO OPTIMAL',c:'tag-blue'}], time:'15.8 hrs', cost:'₹1,420', saving:'₹680 saved vs ambient', best:true },
+    { rank:2, name:'Heated Blanket + PPC + Plasticizer', tags:[{l:'LOW CARBON',c:'tag-orange'},{l:'MODERATE COST',c:'tag-blue'}], time:'18.2 hrs', cost:'₹1,180', saving:'₹420 saved', best:false },
+    { rank:3, name:'Ambient + OPC53 + High Dose Accelerator', tags:[{l:'LOWEST CAPEX',c:'tag-orange'},{l:'HIGHER RISK',c:'tag-red'}], time:'20.5 hrs', cost:'₹960', saving:'₹200 saved', best:false },
+  ];
+  const row = document.getElementById('scenario-row');
+  row.innerHTML = strategies.map(s => `
+    <div class="scenario-card ${s.best?'best':''}" onclick="showToast('Strategy ${s.rank} details exported to PDF')">
+      <div class="sc-rank">${s.rank < 10 ? '0'+s.rank : s.rank}</div>
+      <div>
+        <div class="sc-name">${s.name}</div>
+        <div class="sc-tags">${s.tags.map(t=>`<span class="sc-tag ${t.c}">${t.l}</span>`).join('')}</div>
+      </div>
+      <div class="sc-metrics">
+        <div class="sc-time">${s.time}</div>
+        <div class="sc-cost">${s.cost} / element</div>
+        <div class="sc-saving">${s.saving}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ===== ANALYSIS CHARTS =====
+let analysisInit = false;
+function initAnalysisCharts() {
+  if (analysisInit) return;
+  analysisInit = true;
+
+  // Param table
+  const params = [
+    { name:'Curing Method', cat:'Process', impact:92, cost:'High', ctrl:'Full' },
+    { name:'w/c Ratio', cat:'Mix Design', impact:88, cost:'Low', ctrl:'Full' },
+    { name:'Steam Temperature', cat:'Process', impact:82, cost:'Medium', ctrl:'Full' },
+    { name:'Ambient Temperature', cat:'Climate', impact:75, cost:'None', ctrl:'Partial' },
+    { name:'Cement Grade', cat:'Mix Design', impact:70, cost:'Medium', ctrl:'Full' },
+    { name:'Accelerator Dosage', cat:'Mix Design', impact:65, cost:'Low', ctrl:'Full' },
+    { name:'Relative Humidity', cat:'Climate', impact:60, cost:'None', ctrl:'Partial' },
+    { name:'Element Thickness', cat:'Design', impact:55, cost:'None', ctrl:'None' },
+    { name:'Mould Thermal Mass', cat:'Equipment', impact:48, cost:'High', ctrl:'Partial' },
+    { name:'Casting Schedule', cat:'Process', impact:42, cost:'None', ctrl:'Full' },
+    { name:'Seasonal Variation', cat:'Climate', impact:38, cost:'None', ctrl:'None' },
+    { name:'Automation Level', cat:'Equipment', impact:30, cost:'High', ctrl:'Full' },
+  ];
+  const colorMap = { 'Process':'#e8a020','Mix Design':'#2dd4bf','Climate':'#60a5fa','Design':'#8892a4','Equipment':'#f43f5e' };
+  document.getElementById('paramTable').innerHTML = params.map(p => `
+    <tr>
+      <td class="td-name">${p.name}</td>
+      <td><span style="font-family:'Fira Code',monospace;font-size:9px;padding:2px 8px;border-radius:2px;background:${colorMap[p.cat]}22;color:${colorMap[p.cat]};border:1px solid ${colorMap[p.cat]}44">${p.cat}</span></td>
+      <td><div class="impact-bar"><div class="ib-fill" style="width:${p.impact}px;background:${colorMap[p.cat]}"></div><span class="ib-val">${p.impact}%</span></div></td>
+      <td style="color:${p.cost==='High'?'#f43f5e':p.cost==='Medium'?'#e8a020':'#2dd4bf'}">${p.cost}</td>
+      <td style="color:${p.ctrl==='Full'?'#2dd4bf':p.ctrl==='Partial'?'#e8a020':'#5a6478'}">${p.ctrl}</td>
+    </tr>
+  `).join('');
+
+  // Radar
+  const rCtx = document.getElementById('radarChart').getContext('2d');
+  new Chart(rCtx, {
+    type:'radar',
+    data:{
+      labels:['Mix Design','Curing Method','Climate','Schedule','Automation','Cost Control'],
+      datasets:[
+        { label:'Building Projects', data:[80,70,60,85,90,75], borderColor:'#e8a020', backgroundColor:'rgba(232,160,32,0.1)', borderWidth:2, pointBackgroundColor:'#e8a020' },
+        { label:'Infra Projects', data:[90,85,75,65,60,80], borderColor:'#2dd4bf', backgroundColor:'rgba(45,212,191,0.1)', borderWidth:2, pointBackgroundColor:'#2dd4bf' },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:true,
+      plugins:{ legend:{ labels:{ color:'#5a6478', font:{size:10,family:'Fira Code'} } } },
+      scales:{ r:{ grid:{color:'rgba(30,37,53,0.8)'}, ticks:{color:'#5a6478',backdropColor:'transparent'}, pointLabels:{color:'#8892a4',font:{size:10,family:'Fira Code'}} } }
+    }
+  });
+
+  // Pareto Scatter
+  const pCtx = document.getElementById('paretoChart').getContext('2d');
+  const points = Array.from({length:60},()=>({ x: 12+Math.random()*16, y: 800+Math.random()*1800 }));
+  const paretoFront = [{x:13.2,y:2300},{x:14.5,y:1950},{x:15.8,y:1600},{x:17.2,y:1350},{x:19.0,y:1150},{x:21.5,y:990}];
+  new Chart(pCtx, {
+    type:'scatter',
+    data:{
+      datasets:[
+        { label:'All Scenarios', data:points, backgroundColor:'rgba(90,100,120,0.3)', pointRadius:4 },
+        { label:'Pareto Optimal', data:paretoFront, backgroundColor:'#e8a020', borderColor:'#e8a020', pointRadius:8, showLine:true, borderWidth:1.5, lineTension:0.3 },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:true,
+      plugins:{ legend:{ labels:{ color:'#5a6478', font:{size:10,family:'Fira Code'} } } },
+      scales:{
+        x:{ title:{display:true,text:'Cycle Time (hrs)',color:'#5a6478'}, grid:{color:'rgba(30,37,53,0.8)'}, ticks:{color:'#5a6478',font:{size:10}} },
+        y:{ title:{display:true,text:'Cost ₹/element',color:'#5a6478'}, grid:{color:'rgba(30,37,53,0.8)'}, ticks:{color:'#5a6478',font:{size:10}} }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
